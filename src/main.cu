@@ -1,6 +1,6 @@
 // GPT-2 inference CLI.
 //
-//   ./build/gpt2 --weights models/gpt2_124M.bin --tokens "464 3616 286 1204 318" \
+//   ./build/gpt2 --weights models/gpt2_124M.bin --tokens "464 3616 286 1204 318"
 //                [--max-new-tokens 20] [--batch 1] [--temperature 0] [--seed 42]
 //                [--load-only]
 //
