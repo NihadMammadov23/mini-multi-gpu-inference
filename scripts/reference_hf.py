@@ -24,7 +24,7 @@ from transformers import GPT2LMHeadModel, GPT2TokenizerFast
 
 
 def load(model_name="gpt2"):
-    model = GPT2LMHeadModel.from_pretrained(model_name, torch_dtype=torch.float32).eval()
+    model = GPT2LMHeadModel.from_pretrained(model_name, dtype=torch.float32).eval()
     tok = GPT2TokenizerFast.from_pretrained(model_name)
     return model, tok
 
