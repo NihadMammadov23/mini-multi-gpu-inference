@@ -1,0 +1,30 @@
+date:   2026-12-18T20:35:09+03:00
+node:   ai03.kuvalar.ku.edu.tr
+job:    2263179   CUDA_VISIBLE_DEVICES=0
+
+index, name, memory.total [MiB], driver_version, compute_cap
+0, Tesla T4, 15360 MiB, 580.105.08, 7.5
+
+# GPU interconnect (NV# = NVLink; PIX/PXB = same PCIe switch; PHB/NODE/SYS = through the CPU)
+	GPU0	NIC0	CPU Affinity	NUMA Affinity	GPU NUMA ID
+GPU0	 X 	NODE		0		N/A
+NIC0	NODE	 X 				
+
+Legend:
+
+  X    = Self
+  SYS  = Connection traversing PCIe as well as the SMP interconnect between NUMA nodes (e.g., QPI/UPI)
+  NODE = Connection traversing PCIe as well as the interconnect between PCIe Host Bridges within a NUMA node
+  PHB  = Connection traversing PCIe as well as a PCIe Host Bridge (typically the CPU)
+  PXB  = Connection traversing multiple PCIe bridges (without traversing the PCIe Host Bridge)
+  PIX  = Connection traversing at most a single PCIe bridge
+  NV#  = Connection traversing a bonded set of # NVLinks
+
+NIC Legend:
+
+  NIC0: mlx5_0
+
+
+Cuda compilation tools, release 12.9, V12.9.86
+Build cuda_12.9.r12.9/compiler.36037853_0
+NCCL_HOME=/opt/ohpc/pub/libs/nccl/2.28.9-cuda12.9
