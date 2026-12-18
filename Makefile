@@ -18,7 +18,7 @@ ifneq ($(NCCL_HOME),)
 endif
 
 BUILD   := build
-HEADERS := $(wildcard include/*.h)
+HEADERS := $(wildcard include/*.h include/*.cuh)
 
 # Everything except main.cu: linked into the engine and the tests.
 ENGINE_SRC := src/weights.cu src/model.cu src/kv_cache.cu src/distributed.cu \
