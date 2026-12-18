@@ -96,7 +96,7 @@ def main():
                    help="check an existing file instead of writing")
     args = p.parse_args()
 
-    model = GPT2LMHeadModel.from_pretrained(args.model, torch_dtype=torch.float32)
+    model = GPT2LMHeadModel.from_pretrained(args.model, dtype=torch.float32)
     sd, cfg = model.state_dict(), model.config
 
     if cfg.activation_function != "gelu_new":
