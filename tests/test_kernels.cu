@@ -192,6 +192,63 @@ static bool test_sample() {
     return ok;
 }
 
+// Draw many samples (one per batch row, so each row gets its own random
+// stream) and compare token frequencies with the expected distribution.
+static bool sample_frequencies(const char* what, const std::vector<float>& row_logits,
+                               float temperature, const std::vector<double>& expect,
+                               double tol) {
+    const int B = 20000, V = (int)row_logits.size();
+    std::vector<float> logits((size_t)B * V);
+    for (int b = 0; b < B; ++b)
+        std::copy(row_logits.begin(), row_logits.end(), logits.begin() + (size_t)b * V);
+    DevBuf<float> d_l(logits);
+    DevBuf<int> d_out(B);
+    launch_sample(d_out.p, d_l.p, B, V, temperature, 7, 0, 0);
+    CUDA_CHECK_LAST();
+    auto got = d_out.host();
+    std::vector<double> freq(V, 0.0);
+    for (int id : got) {
+        if (id < 0 || id >= V) { printf("    %-28s out-of-range id %d\n", what, id); return false; }
+        freq[id] += 1.0 / B;
+    }
+    double worst = 0.0;
+    for (int v = 0; v < V; ++v) worst = std::max(worst, std::fabs(freq[v] - expect[v]));
+    bool ok = worst <= tol;
+    printf("    %-28s max |freq - p| = %.4f (tol %.2f)%s\n", what, worst, tol,
+           ok ? "" : "  <-- MISMATCH");
+    return ok;
+}
+
+static bool test_sample_dist() {
+    // p = [0.1, 0.2, 0.3, 0.4]; at T = 0.5 the distribution becomes p^2 / sum(p^2).
+    const std::vector<double> p = {0.1, 0.2, 0.3, 0.4};
+    std::vector<float> logits;
+    for (double x : p) logits.push_back((float)std::log(x));
+    std::vector<double> p_sq;
+    double z = 0.0;
+    for (double x : p) z += x * x;
+    for (double x : p) p_sq.push_back(x * x / z);
+
+    bool ok = sample_frequencies("V=4, T=1", logits, 1.0f, p, 0.02);
+    ok = sample_frequencies("V=4, T=0.5", logits, 0.5f, p_sq, 0.02) && ok;
+
+    // Uniform over the full vocabulary: exercises the chunked CDF search.
+    // Check the mean id and the share of the upper half (tolerances ~4 sigma).
+    const int V = 50257, B = 4000;
+    std::vector<float> flat((size_t)B * V, 0.0f);
+    DevBuf<float> d_l(flat);
+    DevBuf<int> d_out(B);
+    launch_sample(d_out.p, d_l.p, B, V, 1.0f, 11, 0, 0);
+    CUDA_CHECK_LAST();
+    auto got = d_out.host();
+    double mean = 0.0, upper = 0.0;
+    for (int id : got) { mean += (double)id / B; upper += (id >= V / 2) ? 1.0 / B : 0.0; }
+    bool uni = std::fabs(mean / (V - 1) - 0.5) < 0.02 && std::fabs(upper - 0.5) < 0.03;
+    printf("    %-28s mean id / V = %.4f, upper half = %.4f%s\n", "uniform, V=50257",
+           mean / (V - 1), upper, uni ? "" : "  <-- MISMATCH");
+    return ok && uni;
+}
+
 static bool test_add_bias() {
     const int N = 13, C = 2304;
     auto x = randn((size_t)N * C), b = randn(C);
@@ -222,6 +279,7 @@ int main(int argc, char** argv) {
         {"embedding", test_embedding}, {"layernorm", test_layernorm},
         {"softmax", test_softmax},     {"gelu", test_gelu},
         {"argmax", test_argmax},       {"sample", test_sample},
+        {"sample_dist", test_sample_dist},
         {"add_bias", test_add_bias},   {"residual", test_residual},
     };
     int pass = 0, fail = 0, skip = 0;
