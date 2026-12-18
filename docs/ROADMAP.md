@@ -17,7 +17,7 @@ passing tests. That is enough to show the end-to-end path is under control.
 | M1 | Repo, workflow, architecture doc | both | `main` | GitHub: branches, PRs with reviews, this roadmap |
 | M2 | 4-GPU node verified, NCCL AllReduce works | Huseyn | `main` | `./build/nccl_smoke 4` |
 | M3 | HF reference: prompt → golden token IDs | Huseyn | `feature/hf-reference` | `python scripts/reference_hf.py ...` |
-| M4 | Weight converter + verification | Huseyn | `feature/weight-conversion` | `convert_weights.py --verify` |
+| M4 | Weight converter + verification | Huseyn | `feature/weight-conversion` | `convert_weights.py` (writes, then verifies bit-for-bit) |
 | M5 | Engine loads all 124M params onto the GPU | Nihad | `main` | `./build/gpt2 --weights ...` prints param count + GPU memory |
 | M6 | Embedding, LayerNorm, GELU, causal softmax, argmax kernels pass unit tests | Nihad | `feature/cuda-kernels` | `./build/test_kernels` |
 
