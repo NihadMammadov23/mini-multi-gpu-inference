@@ -1,0 +1,5 @@
+# Python tooling only (reference implementation + weight conversion).
+# Inference itself is pure CUDA C++.
+torch>=2.0
+transformers>=4.35
+numpy>=1.24

@@ -1,0 +1,42 @@
+# ---- Build output ----
+build/
+*.o
+*.obj
+*.a
+*.so
+*.exe
+*.out
+
+# ---- Model weights & generated data (never commit: ~500 MB) ----
+models/
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.npy
+*.npz
+golden/
+
+# ---- Profiling traces (commit screenshots, not traces) ----
+*.nsys-rep
+*.qdrep
+*.sqlite
+*.ncu-rep
+
+# ---- Benchmark raw logs (commit the summarized CSV/MD tables only) ----
+benchmarks/results/raw/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

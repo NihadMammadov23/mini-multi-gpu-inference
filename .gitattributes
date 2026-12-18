@@ -1,0 +1,4 @@
+# Normalize line endings: we edit on Windows/macOS but build on a Linux GPU node.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
