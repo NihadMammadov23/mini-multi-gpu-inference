@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-2 CUDA Engine: Playground</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #5f6b7a; --line: #e2e6ec;
+    --accent: #2f6fde; --accent-ink: #ffffff;
+    --ok: #1a7f4b; --ok-bg: #e3f5eb; --bad: #c0362c; --bad-bg: #fbe7e5;
+    --warn: #9a6400; --warn-bg: #fdf2da; --chip: #eef1f5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #1a1e24; --ink: #e6e9ee; --muted: #9aa5b3; --line: #2c323b;
+      --accent: #5b8ff0; --ok: #4fca8a; --ok-bg: #173226; --bad: #f2776c; --bad-bg: #3a1d1b;
+      --warn: #e6b450; --warn-bg: #3a2f17; --chip: #262c35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  nav { display: flex; gap: 4px; padding: 0 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  nav button { border: 0; background: none; padding: 10px 14px; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  .tab { display: none; } .tab.active { display: block; }
+  .grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card + .card { margin-top: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  textarea, input[type=number], input[type=text] { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  textarea { min-height: 90px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ink); font-size: 13px; }
+  .check input { margin: 0; }
+  button.primary { margin-top: 16px; width: 100%; padding: 10px; font: inherit; font-weight: 600; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  button.primary:disabled { opacity: .55; cursor: progress; }
+  button.small { padding: 6px 12px; font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; cursor: pointer; }
+  button.small:disabled { opacity: .55; cursor: progress; }
+  .examples { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .examples button { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
+  .tokcount { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { font-size: 12px; color: var(--muted); }
+  .tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .v small { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .tile.ok .v { color: var(--ok); } .tile.bad .v { color: var(--bad); }
+  .tokens { line-height: 2.1; font-family: var(--mono); font-size: 13px; }
+  .tk { display: inline; padding: 2px 1px; border-radius: 4px; white-space: pre-wrap; background: var(--chip); margin-right: 1px; cursor: default; }
+  .tk.prompt { color: var(--muted); }
+  .tk.match { background: var(--ok-bg); color: var(--ok); }
+  .tk.miss { background: var(--bad-bg); color: var(--bad); text-decoration: underline wavy; }
+  .tk.gen { background: var(--chip); color: var(--ink); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  .banner { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
+  .banner.bad { background: var(--bad-bg); color: var(--bad); }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.mono { font-family: var(--mono); white-space: pre; }
+  tr.miss td { background: var(--bad-bg); }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; }
+  .tag.ok { background: var(--ok-bg); color: var(--ok); } .tag.bad { background: var(--bad-bg); color: var(--bad); }
+  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  details { margin-top: 12px; } summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  pre { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; max-height: 420px; white-space: pre-wrap; margin: 8px 0 0; }
+  pre .p { color: var(--ok); font-weight: 600; } pre .f { color: var(--bad); font-weight: 600; } pre .s { color: var(--warn); }
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+  .tool-head { display: flex; align-items: center; gap: 10px; }
+  .tool-head b { font-family: var(--mono); font-size: 13px; }
+  .tool-head .desc { color: var(--muted); font-size: 13px; flex: 1; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GPT-2 CUDA Engine: Playground</h1>
+    <div class="sub">Run <code>./build/gpt2</code> on a prompt and compare it token by token with Hugging Face</div>
+  </div>
+  <div class="pills" id="pills"><span class="pill">checking…</span></div>
+</header>
+<nav>
+  <button class="active" data-tab="gen">Generate</button>
+  <button data-tab="tests">Tests &amp; tools</button>
+  <button data-tab="runs">Run history</button>
+</nav>
+
+<main>
+  <!-- ======================= Generate ======================= -->
+  <div id="hfwarn"></div>
+  <section class="tab active" id="tab-gen">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2>Prompt</h2>
+          <textarea id="prompt">The meaning of life is</textarea>
+          <div class="tokcount" id="tokcount"></div>
+          <div class="examples" id="examples"></div>
+          <label for="tokens">…or raw token ids (overrides the text)</label>
+          <input type="text" id="tokens" placeholder="464 3616 286 1204 318">
+          <div class="row">
+            <div><label for="n">Max new tokens</label><input type="number" id="n" value="20" min="1" max="512"></div>
+            <div><label for="batch">Batch</label><input type="number" id="batch" value="1" min="1" max="64"></div>
+          </div>
+          <div class="row">
+            <div><label for="temp">Temperature (0 = greedy)</label><input type="number" id="temp" value="0" min="0" step="0.1"></div>
+            <div><label for="seed">Seed</label><input type="number" id="seed" value="42"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="runEngine" checked> Run CUDA engine</label>
+          <label class="check"><input type="checkbox" id="compare" checked> Compare with Hugging Face</label>
+          <button class="primary" id="go">Generate</button>
+        </div>
+      </div>
+
+      <div id="result">
+        <div class="card empty">Enter a prompt and press <b>Generate</b>.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Tests ======================= -->
+  <section class="tab" id="tab-tests">
+    <div class="tools" id="tools"></div>
+  </section>
+
+  <!-- ======================= Runs ======================= -->
+  <section class="tab" id="tab-runs">
+    <div class="card">
+      <h2>Runs this session</h2>
+      <div class="scroll"><table id="runs">
+        <thead><tr><th>Time</th><th>Prompt</th><th class="num">Prompt tok</th><th class="num">New tok</th><th class="num">Batch</th>
+          <th class="num">Prefill ms</th><th class="num">Decode ms/tok</th><th class="num">Prefill tok/s</th><th>Match HF</th></tr></thead>
+        <tbody><tr><td colspan="9" class="empty">No runs yet.</td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const show = s => esc(s).replace(/\n/g, "↵\n");
+const fmt = (v, d = 2) => v == null || isNaN(v) ? "—" : Number(v).toLocaleString(undefined, {maximumFractionDigits: d, minimumFractionDigits: d});
+const TIE = 0.05;  // HF top-2 logit gap below this: a mismatch may be an fp32 rounding tie
+
+const EXAMPLES = ["The meaning of life is",
+  "In a shocking finding, scientists discovered a herd of unicorns living in",
+  "def fibonacci(n):", "Koç University is located in", "Hello"];
+let status = null;
+const runs = [];
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok && j.error) throw new Error(j.error);
+  return j;
+}
+
+// ---------- tabs
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
+});
+
+// ---------- status
+async function loadStatus() {
+  status = await api("/api/status");
+  const p = [];
+  const pill = (ok, text, title) => p.push(`<span class="pill ${ok ? "ok" : "bad"}" title="${esc(title || "")}">${esc(text)}</span>`);
+  if (status.gpus.length) status.gpus.forEach(g => p.push(`<span class="pill ok" title="${esc(g.mem_used_mb)} / ${esc(g.mem_total_mb)} MB, ${esc(g.util_pct)}% util">GPU ${esc(g.index)}: ${esc(g.name)}</span>`));
+  else pill(false, "no GPU visible", "nvidia-smi not found or no GPUs");
+  pill(status.engine.built, status.engine.built ? "engine built" : "engine not built", status.engine.path);
+  pill(status.weights.present, status.weights.present ? `weights ${status.weights.mb} MB` : "weights missing", status.weights.path);
+  pill(status.hf.available, status.hf.available ? "HF reference" : "transformers missing", "tokenizer + reference: " + status.hf.model);
+  $("#pills").innerHTML = p.join("");
+  if (!status.engine.built || !status.weights.present) $("#runEngine").checked = status.engine.built && status.weights.present;
+  if (!status.hf.available) {
+    $("#compare").checked = false; $("#compare").disabled = true;
+    $("#hfwarn").innerHTML = `<div class="banner warn"><b>Tokenizer and Hugging Face reference are off:</b> this server runs
+      <code>${esc(status.python)}</code>, which has no <code>transformers</code>. Text prompts and the HF comparison need it.
+      Stop the server (Ctrl+C), then run <code>"${esc(status.python)}" -m pip install -r requirements.txt</code> and start it again,
+      or start it with a Python that already has it. Until then, use the raw token ids field.</div>`;
+  }
+  renderTools();
+}
+
+// ---------- prompt helpers
+$("#examples").innerHTML = EXAMPLES.map(e => `<button>${esc(e.length > 28 ? e.slice(0, 26) + "…" : e)}</button>`).join("");
+$("#examples").querySelectorAll("button").forEach((b, i) => b.onclick = () => { $("#prompt").value = EXAMPLES[i]; $("#tokens").value = ""; countTokens(); });
+let tokTimer;
+async function countTokens() {
+  if (!status || !status.hf.available) return;
+  try {
+    const r = await api("/api/tokenize", {text: $("#prompt").value});
+    $("#tokcount").innerHTML = `${r.ids.length} tokens: <span style="font-family:var(--mono)">${esc(r.ids.join(" "))}</span>`;
+  } catch (e) { $("#tokcount").textContent = ""; }
+}
+$("#prompt").oninput = () => { clearTimeout(tokTimer); tokTimer = setTimeout(countTokens, 250); };
+
+// ---------- generate
+$("#go").onclick = async () => {
+  const btn = $("#go");
+  btn.disabled = true; btn.textContent = "Running…";
+  $("#result").innerHTML = `<div class="card empty">Running${$("#compare").checked && !(status && status.hf.loaded) ? " (first HF run loads the model, ~10 s)" : ""}…</div>`;
+  const req = {prompt: $("#prompt").value, tokens: $("#tokens").value, max_new_tokens: +$("#n").value,
+    batch: +$("#batch").value, temperature: +$("#temp").value, seed: +$("#seed").value,
+    compare_hf: $("#compare").checked, run_engine: $("#runEngine").checked};
+  try {
+    const r = await api("/api/generate", req);
+    renderResult(r, req);
+    if (status) status.hf.loaded = status.hf.loaded || !!r.hf;
+  } catch (e) {
+    $("#result").innerHTML = `<div class="banner bad">${esc(e.message)}</div>`;
+  } finally { btn.disabled = false; btn.textContent = "Generate"; }
+};
+
+function renderResult(r, req) {
+  if (r.error) { $("#result").innerHTML = `<div class="banner bad">${esc(r.error)}</div>`; return; }
+  const eng = r.engine, hf = r.hf;
+  const engOk = eng && eng.ok, hfOk = hf && hf.ok;
+  const g = engOk ? eng.generated[0] : null, h = hfOk ? hf.generated : null;
+  let html = "";
+
+  if (eng && !eng.ok) html += `<div class="banner bad"><b>Engine:</b> ${esc(eng.error)}</div>`;
+  if (hf && !hf.ok) html += `<div class="banner bad"><b>HF reference:</b> ${esc(hf.error)}</div>`;
+  if (hf && hf.note) html += `<div class="banner warn">${esc(hf.note)}</div>`;
+
+  // match statistics
+  let firstMiss = -1, matched = 0;
+  if (g && h) {
+    for (let i = 0; i < Math.min(g.length, h.length); i++) { if (g[i] === h[i]) matched++; else if (firstMiss < 0) firstMiss = i; }
+    if (firstMiss < 0 && g.length !== h.length) firstMiss = Math.min(g.length, h.length);
+    if (firstMiss < 0) html += `<div class="banner ok">All ${h.length} tokens match Hugging Face.</div>`;
+    else {
+      const gap = hf.gaps[firstMiss];
+      html += `<div class="banner ${gap < TIE ? "warn" : "bad"}">First mismatch at step ${firstMiss}. HF top-2 logit gap there: ${fmt(gap, 4)} ${gap < TIE ? "(near-tie: likely fp32 rounding, not a bug)" : "(large gap: real divergence, check the kernels)"}</div>`;
+    }
+  }
+
+  // metrics
+  const m = engOk ? eng.metrics : {};
+  const tiles = [];
+  if (engOk) {
+    tiles.push(["Prefill", fmt(m.prefill_ms, 3), "ms"], ["Decode", fmt(m.decode_ms_per_token, 3), "ms/token"],
+               ["Prefill throughput", fmt(m.prefill_tokens_per_s, 0), "tok/s"],
+               ["Decode throughput", m.decode_ms_per_token > 0 ? fmt(1000 * req.batch / m.decode_ms_per_token, 0) : "—", "tok/s"]);
+  }
+  if (hfOk) tiles.push(["HF reference (CPU/torch)", fmt(hf.wall_ms, 0), "ms total"]);
+  if (g && h) tiles.push([`Match HF`, `${matched}/${h.length}`, "", firstMiss < 0 ? "ok" : "bad"]);
+  if (tiles.length) html += `<div class="tiles" style="margin-bottom:16px">${tiles.map(([k, v, u, c]) =>
+      `<div class="tile ${c || ""}"><div class="k">${esc(k)}</div><div class="v">${v} <small>${esc(u)}</small></div></div>`).join("")}</div>`;
+
+  // text output
+  const pieces = r.input_pieces || r.input_ids.map(i => `[${i}]`);
+  const promptHtml = pieces.map((p, i) => `<span class="tk prompt" title="prompt id ${r.input_ids[i]}">${show(p)}</span>`).join("");
+  const outCard = (title, ids, pcs, cmp) => {
+    const body = ids.map((id, i) => {
+      let cls = "gen", tip = `step ${i}, id ${id}`;
+      if (cmp) { const ok = cmp[i] === id; cls = ok ? "match" : "miss"; if (!ok) tip += `, HF: ${cmp[i]}`; }
+      if (hfOk && hf.gaps[i] != null) tip += `, HF top-2 gap ${fmt(hf.gaps[i], 4)}`;
+      return `<span class="tk ${cls}" title="${esc(tip)}">${show(pcs ? pcs[i] : `[${id}]`)}</span>`;
+    }).join("");
+    return `<div class="card"><h2>${esc(title)}</h2><div class="tokens">${promptHtml}${body}</div></div>`;
+  };
+  if (engOk) eng.generated.forEach((ids, b) => {
+    html += outCard(eng.generated.length > 1 ? `CUDA engine · batch element ${b}` : "CUDA engine", ids, eng.pieces && eng.pieces[b], h);
+  });
+  if (hfOk) html += outCard("Hugging Face reference (greedy, fp32)", h, hf.pieces, null);
+  if (engOk && hfOk) html += `<div class="legend"><span style="--c:var(--ok-bg)">matches HF</span><span style="--c:var(--bad-bg)">differs from HF</span><span style="--c:var(--chip)">prompt</span><span>hover a token for id and logit gap</span></div>`;
+
+  // step table
+  if (g || h) {
+    const n = Math.max(g ? g.length : 0, h ? h.length : 0);
+    let rows = "";
+    for (let i = 0; i < n; i++) {
+      const gi = g ? g[i] : null, hi = h ? h[i] : null, gap = hfOk ? hf.gaps[i] : null;
+      let st = "";
+      if (g && h) st = gi === hi ? `<span class="tag ok">match</span>` : `<span class="tag ${gap < TIE ? "warn" : "bad"}">${gap < TIE ? "tie?" : "differs"}</span>`;
+      rows += `<tr class="${g && h && gi !== hi ? "miss" : ""}"><td class="num">${i}</td>
+        <td class="num">${gi ?? "—"}</td><td class="mono">${g && eng.pieces ? esc(JSON.stringify(eng.pieces[0][i])) : ""}</td>
+        <td class="num">${hi ?? "—"}</td><td class="mono">${h ? esc(JSON.stringify(hf.pieces[i])) : ""}</td>
+        <td class="num">${gap == null ? "—" : fmt(gap, 4)}</td><td>${st}</td></tr>`;
+    }
+    html += `<div class="card"><h2>Step by step</h2><div class="scroll"><table><thead><tr><th class="num">Step</th><th class="num">Engine id</th><th>Engine text</th>
+      <th class="num">HF id</th><th>HF text</th><th class="num">HF top-2 gap</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }
+
+  // raw engine output
+  if (eng && (eng.stdout !== undefined)) {
+    const info = eng.info || {};
+    html += `<div class="card"><h2>Engine run</h2>
+      ${info.gpu ? `<div>GPU: <b>${esc(info.gpu)}</b> · ${esc(info.config || "")}</div>` : ""}
+      ${info.params ? `<div>Parameters: ${esc(info.params)} · memory ${esc(info.gpu_mem || "")}</div>` : ""}
+      <div style="color:var(--muted)">exit code ${eng.returncode} · wall time ${fmt(eng.wall_ms, 0)} ms (incl. process start + weight load)</div>
+      <details><summary>Command and raw output</summary><pre>$ ${esc(eng.cmd)}\n\n${esc(eng.stdout)}${eng.stderr ? "\n--- stderr ---\n" + esc(eng.stderr) : ""}</pre></details></div>`;
+  } else if (eng && eng.error) {
+    // engine missing: banner already shown
+  }
+  $("#result").innerHTML = html || `<div class="card empty">Nothing to show: enable the engine or the HF comparison.</div>`;
+
+  runs.unshift({time: new Date().toLocaleTimeString(), prompt: req.tokens || req.prompt, ptok: r.input_ids.length,
+    n: req.max_new_tokens, batch: req.batch, m, match: g && h ? `${matched}/${h.length}` : "—", ok: firstMiss < 0});
+  renderRuns();
+}
+
+function renderRuns() {
+  $("#runs tbody").innerHTML = runs.map(r => `<tr><td>${esc(r.time)}</td><td>${esc(r.prompt.length > 40 ? r.prompt.slice(0, 38) + "…" : r.prompt)}</td>
+    <td class="num">${r.ptok}</td><td class="num">${r.n}</td><td class="num">${r.batch}</td>
+    <td class="num">${fmt(r.m.prefill_ms, 3)}</td><td class="num">${fmt(r.m.decode_ms_per_token, 3)}</td><td class="num">${fmt(r.m.prefill_tokens_per_s, 0)}</td>
+    <td>${r.match === "—" ? "—" : `<span class="tag ${r.ok ? "ok" : "bad"}">${r.match}</span>`}</td></tr>`).join("");
+}
+
+// ---------- tests & tools
+function renderTools() {
+  $("#tools").innerHTML = Object.entries(status.tools).map(([name, t]) => `
+    <div class="card"><div class="tool-head"><b>${esc(name)}</b><span class="desc">${esc(t.desc)}</span>
+      <button class="small" data-tool="${esc(name)}">Run</button></div><div id="out-${esc(name)}"></div></div>`).join("");
+  $("#tools").querySelectorAll("button[data-tool]").forEach(b => b.onclick = () => runTool(b));
+}
+function colorize(text) {
+  return esc(text).split("\n").map(l =>
+    /\bPASS\b|\bok\b/.test(l) && !/FAIL|MISMATCH/.test(l) ? `<span class="p">${l}</span>` :
+    /FAIL|MISMATCH|ERROR/.test(l) ? `<span class="f">${l}</span>` :
+    /SKIP/.test(l) ? `<span class="s">${l}</span>` : l).join("\n");
+}
+async function runTool(btn) {
+  const name = btn.dataset.tool, out = $("#out-" + name);
+  btn.disabled = true; btn.textContent = "Running…";
+  out.innerHTML = "";
+  try {
+    const r = await api("/api/run", {tool: name});
+    if (r.error) throw new Error(r.error);
+    const sum = (r.output.match(/(\d+) passed, (\d+) failed, (\d+) skipped/) || r.output.match(/(\d+)\/(\d+) prompts match/) || [])[0];
+    out.innerHTML = `<div style="margin-top:10px"><span class="tag ${r.ok ? "ok" : "bad"}">${r.ok ? "exit 0" : "exit " + (r.returncode ?? "—")}</span>
+      ${sum ? ` <b>${esc(sum)}</b>` : ""} ${r.wall_ms ? `<span style="color:var(--muted)"> · ${fmt(r.wall_ms / 1000, 1)} s</span>` : ""}</div>
+      <pre>$ ${esc(r.cmd)}\n\n${colorize(r.output)}</pre>`;
+  } catch (e) { out.innerHTML = `<div class="banner bad" style="margin-top:10px">${esc(e.message)}</div>`; }
+  finally { btn.disabled = false; btn.textContent = "Run"; }
+}
+
+loadStatus().then(countTokens).catch(e => { $("#pills").innerHTML = `<span class="pill bad">server unreachable: ${esc(e.message)}</span>`; });
+</script>
+</body>
+</html>

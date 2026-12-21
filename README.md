@@ -29,6 +29,7 @@ scripts/      Python tooling: download, convert weights, HF reference, tokenizer
 tests/        kernel unit tests (CUDA), end-to-end HF comparison (Python), NCCL smoke test
 benchmarks/   benchmark scripts and summarized results
 profiling/    Nsight Systems instructions and screenshots
+gui/          browser playground: run the engine, compare with HF, run tests
 docs/         architecture, roadmap, contribution workflow
 report/       final report
 ```
@@ -71,6 +72,15 @@ Compare against Hugging Face:
 python scripts/reference_hf.py --prompt "The meaning of life is" --max-new-tokens 20
 python tests/test_correctness.py --weights models/gpt2_124M.bin
 ```
+
+## Web GUI
+
+```bash
+python gui/server.py   # http://127.0.0.1:8765
+```
+
+Prompt in, engine output vs Hugging Face token by token, timings, and one-click
+tests. For running it on VALAR through an SSH tunnel, see [gui/README.md](gui/README.md).
 
 ## Contributing
 
